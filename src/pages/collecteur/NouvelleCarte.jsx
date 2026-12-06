@@ -94,8 +94,7 @@ export default function NouvelleCarte() {
             Produit : <b className="text-content-light dark:text-content-dark">{success.productName}</b>
           </p>
           <p className="text-muted mb-8 text-sm">
-            Statut : <b className="text-amber-600 dark:text-amber-400">En attente d'activation</b>.
-            Encaissez les frais de carte (200 FCFA) pour l'activer.
+            Statut : <b className="text-amber-600 dark:text-amber-400">En attente de {picked?.product_type === '1_an' ? "d'activation (200 FCFA)" : "livraison (1 000 FCFA)"}</b>.
           </p>
           <div className="space-y-2">
             <Button
@@ -177,7 +176,7 @@ export default function NouvelleCarte() {
           <p className="text-xs text-muted font-mono">{client.client_number}</p>
         </div>
 
-                {/* Recherche */}
+        {/* Recherche */}
         <div className="relative mt-4">
           <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
           <input
@@ -296,8 +295,9 @@ export default function NouvelleCarte() {
             </div>
 
             <p className="text-xs text-muted mb-5">
-              La carte sera créée en <b>attente d'activation</b>. Vous devrez confirmer l'encaissement
-              des frais de carte 200 FCFA pour l'activer.
+              {picked?.product_type === '1_an'
+                ? "La carte sera créée en attente d'activation. Vous devrez confirmer l'encaissement des frais de carte (200 FCFA)."
+                : "La carte sera créée en attente de livraison. Vous devrez confirmer l'encaissement des frais de livraison (1 000 FCFA)."}
             </p>
 
             <div className="flex gap-3">

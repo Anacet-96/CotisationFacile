@@ -208,10 +208,7 @@ export default function Produits() {
                 </p>
 
                 <div className="text-xs space-y-1 mb-3 border-t border-outline/30 pt-2">
-                  <div className="flex justify-between">
-                    <span className="text-muted">Frais de carte</span>
-                    <span className="font-mono font-semibold">200 FCFA</span>
-                  </div>
+                  
                   {needsDelivery && (
                     <div className="flex justify-between">
                       <span className="text-muted">Frais de livraison</span>

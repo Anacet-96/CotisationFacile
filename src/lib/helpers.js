@@ -183,3 +183,17 @@ export function getMonthStats(card, allCardDays, month, isYear) {
   const filled = days.filter(d => d.filled).length;
   return { filled, total: days.length, percent: Math.round((filled / days.length) * 100) };
 }
+
+// Détecte si une carte est complètement terminée
+export function isCardFinished(card, allCardDays, products) {
+  if (card.status === 'termine') return true;
+
+  const product = products.find(p => p.id === card.product_id);
+  if (!product) return false;
+
+  const days = allCardDays.filter(d => d.card_id === card.id);
+  const filledCount = days.filter(d => d.filled).length;
+
+  const requiredDays = product.product_type === '1_an' ? 372 : 31;
+  return filledCount >= requiredDays;
+}

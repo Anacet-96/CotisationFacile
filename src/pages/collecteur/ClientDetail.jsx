@@ -2,12 +2,12 @@ import { useState, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft, Pencil, Phone, MapPin, Briefcase,
-  Lock, Check, Plus, AlertCircle, Clock, Loader2, ArrowRight, Sparkles
+  Lock, Check, Plus, AlertCircle, Clock, Loader2, ArrowRight, Sparkles, Archive, CheckCircle2, Truck
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useMockStore, fillCardDays, activateCard, addProfileChangeRequest, addNotification, closeCardMonth } from '../../lib/mockStore';
+import { useMockStore, fillCardDays, activateCard, markDeliveryPaid, addProfileChangeRequest, addNotification, closeCardMonth } from '../../lib/mockStore';
 import { isCollectorBlocked } from '../../lib/collectorHelpers';
-import { formatFCFA, cx, cardStatusLabel, getCardDaysForMonth } from '../../lib/helpers';
+import { formatFCFA, cx, cardStatusLabel, getCardDaysForMonth, isCardFinished } from '../../lib/helpers';
 import Header from '../../components/layout/Header';
 import Card31 from '../../components/ui/Card31';
 import ProgressBar from '../../components/ui/ProgressBar';
@@ -39,11 +39,17 @@ export default function ClientDetail() {
   const [closeMonthModal, setCloseMonthModal] = useState(null);
   const [toast, setToast] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState('actives'); // Onglet actif par défaut
+  const [livraisonModal, setLivraisonModal] = useState(null);
 
   const clientCards = useMemo(
     () => (id ? store.cards.filter(c => c.client_id === id) : []),
     [store.cards, id]
   );
+
+  const activeCards = clientCards.filter(c => !isCardFinished(c, store.cardDays, store.products));
+  const finishedCards = clientCards.filter(c => isCardFinished(c, store.cardDays, store.products));
+  const displayedCards = tab === 'actives' ? activeCards : finishedCards;
 
   const pendingRequests = useMemo(
     () => (client
@@ -54,7 +60,7 @@ export default function ClientDetail() {
     [client, store.profileChangeRequests]
   );
 
-  // Résumé journalier (Cartes, Mises, Livraisons)
+  // Résumé journalier
   const todaySummary = useMemo(() => {
     if (!client) return { cards: 0, mises: 0, livraisons: 0, total: 0 };
 
@@ -89,6 +95,41 @@ export default function ClientDetail() {
     };
   }, [client, clientCards, store.cardDays, store.products]);
 
+  async function confirmLivraison() {
+    if (!livraisonModal?.card || loading) return;
+    setLoading(true);
+
+    try {
+      const card = livraisonModal.card;
+      const product = store.products.find(p => p.id === card.product_id);
+
+      const res = await markDeliveryPaid(card.id, user.id);
+
+      if (res?.success) {
+        try {
+          await addNotification({
+            userId: client.id,
+            type: 'livraison_payee',
+            message: `Frais de livraison (1 000 FCFA) réglés pour votre carte ${product?.name}. La collecte peut commencer !`,
+            link: `/client/carte/${card.id}`,
+          });
+        } catch (notifErr) {
+          console.warn('[confirmLivraison] Notification non envoyée:', notifErr);
+        }
+
+        showToast(`✅ Livraison réglée. Carte activée !`);
+        setLivraisonModal(null);
+      } else {
+        alert(`Erreur : ${res?.error || 'Impossible d\'enregistrer la livraison.'}`);
+      }
+    } catch (err) {
+      console.error('[confirmLivraison] Exception:', err);
+      alert(`Erreur : ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+  
   if (!client) {
     return (
       <>
@@ -301,6 +342,7 @@ export default function ClientDetail() {
           </div>
         </div>
 
+        {/* En-tête liste cartes + bouton nouvelle */}
         <div className="flex items-center justify-between mt-2">
           <h3 className="font-heading font-bold text-lg">
             Ses cartes <span className="text-muted font-normal text-sm">({clientCards.length})</span>
@@ -316,20 +358,51 @@ export default function ClientDetail() {
           </Link>
         </div>
 
-        {clientCards.length === 0 && (
+        {/* Onglets Actives / Terminées */}
+        <div className="flex gap-1 p-1 bg-black/5 dark:bg-white/10 rounded-xl">
+          <button
+            onClick={() => setTab('actives')}
+            className={cx(
+              'flex-1 py-2.5 px-4 rounded-lg text-sm font-semibold transition min-h-[44px]',
+              tab === 'actives'
+                ? 'bg-white dark:bg-card-dark text-content-light dark:text-content-dark shadow-sm'
+                : 'text-muted hover:text-content-light dark:hover:text-content-dark'
+            )}
+          >
+            Actives ({activeCards.length})
+          </button>
+          <button
+            onClick={() => setTab('terminees')}
+            className={cx(
+              'flex-1 py-2.5 px-4 rounded-lg text-sm font-semibold transition min-h-[44px] flex items-center justify-center gap-1.5',
+              tab === 'terminees'
+                ? 'bg-white dark:bg-card-dark text-content-light dark:text-content-dark shadow-sm'
+                : 'text-muted hover:text-content-light dark:hover:text-content-dark'
+            )}
+          >
+            <Archive size={14} />
+            Terminées ({finishedCards.length})
+          </button>
+        </div>
+
+        {displayedCards.length === 0 && (
           <div className="card text-center py-8">
-            <p className="text-muted text-sm mb-3">Aucune carte pour ce client.</p>
-            <Link
-              to={`/collecteur/nouvelle-carte/${client.id}`}
-              className={cx('btn-primary inline-flex', blocked && 'opacity-50 pointer-events-none')}
-            >
-              <Plus size={16} /> Ouvrir une carte
-            </Link>
+            <p className="text-muted text-sm mb-3">
+              {tab === 'actives' ? "Aucune carte active pour ce client." : "Aucune carte terminée."}
+            </p>
+            {tab === 'actives' && (
+              <Link
+                to={`/collecteur/nouvelle-carte/${client.id}`}
+                className={cx('btn-primary inline-flex', blocked && 'opacity-50 pointer-events-none')}
+              >
+                <Plus size={16} /> Ouvrir une carte
+              </Link>
+            )}
           </div>
         )}
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {clientCards.map(card => (
+          {displayedCards.map(card => (
             <EditableCard
               key={card.id}
               card={card}
@@ -340,6 +413,8 @@ export default function ClientDetail() {
               onValider={() => openValider(card)}
               onActiver={() => setActiverModal({ card })}
               onCloseMonth={() => setCloseMonthModal({ card })}
+              onDeliver={() => setLivraisonModal({ card })}
+              isArchived={tab === 'terminees'}
             />
           ))}
         </div>
@@ -376,7 +451,6 @@ export default function ClientDetail() {
         />
       )}
 
-      {/* Modal de clôture de mois */}
       <Modal
         open={!!closeMonthModal}
         onClose={() => !loading && setCloseMonthModal(null)}
@@ -405,6 +479,34 @@ export default function ClientDetail() {
           Le mois prochain commencera avec une grille de 31 jours vide. Le client en sera notifié.
         </p>
       </Modal>
+      {/* Modal Livraison 1000F */}
+      <Modal
+        open={!!livraisonModal}
+        onClose={() => !loading && setLivraisonModal(null)}
+        title="Frais de livraison"
+        footer={
+          <>
+            <Button variant="ghost" className="flex-1" onClick={() => setLivraisonModal(null)} disabled={loading}>
+              Annuler
+            </Button>
+            <Button className="flex-1 bg-secondary-light hover:bg-secondary-light/90 dark:bg-secondary-dark" onClick={confirmLivraison} disabled={loading}>
+              {loading ? <Loader2 size={16} className="animate-spin" /> : 'Confirmer'}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col items-center text-center gap-3 mb-4">
+          <div className="w-16 h-16 rounded-full bg-primary-light/10 dark:bg-primary-dark/15 flex items-center justify-center">
+            <Truck size={28} className="text-primary-light dark:text-primary-dark" />
+          </div>
+          <p className="text-sm">
+            Confirmez-vous que le client <b>{client.name}</b> a bien payé les frais de livraison de <span className="font-mono font-bold">1 000 FCFA</span> ?
+          </p>
+        </div>
+        <p className="text-xs text-muted text-center">
+          La carte sera immédiatement activée pour la collecte.
+        </p>
+      </Modal>
     </>
   );
 }
@@ -421,7 +523,7 @@ function InfoRow({ icon: Icon, label, value }) {
   );
 }
 
-function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, onActiver, onCloseMonth }) {
+function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, onActiver, onCloseMonth, isArchived, onDeliver }) {
   const store = useMockStore();
   const prod = store.products.find(p => p.id === card.product_id);
   const isYear = prod?.product_type === '1_an';
@@ -448,7 +550,7 @@ function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, on
     return (
       <div className="card flex flex-col gap-3 border-2 border-amber-500/30">
         <div>
-          <Badge color="warning">En attente d'activation</Badge>
+          <Badge color="warning">En attente {isYear ? "d'activation" : 'de livraison'}</Badge>
         </div>
         <div>
           <h4 className="font-heading font-bold truncate">
@@ -459,22 +561,30 @@ function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, on
           </p>
         </div>
         <div className="rounded-xl bg-black/5 dark:bg-white/5 p-3 text-xs text-muted">
-          Le client n'a pas encore payé les frais de carte (200 FCFA). Activez la carte dès réception.
+          {isYear
+            ? "Le client n'a pas encore payé les frais de carte (200 FCFA)."
+            : "En attente des frais de livraison (1 000 FCFA) pour activer la collecte."}
         </div>
-        <Button className="w-full" disabled={blocked} onClick={onActiver}>
-          <Check size={16} /> Activer la carte
-        </Button>
+        {isYear ? (
+          <Button className="w-full" disabled={blocked || isArchived} onClick={onActiver}>
+            <Check size={16} /> Activer la carte (200F)
+          </Button>
+        ) : (
+          <Button className="w-full" disabled={blocked || isArchived} onClick={onDeliver}>
+            <Truck size={16} /> Livraison réglée (1 000F)
+          </Button>
+        )}
       </div>
     );
   }
-
-  const isTermine = card.status === 'termine' || isYearComplete;
+  // Si la carte est archivée, on force le mode "Terminé"
+  const isTermine = card.status === 'termine' || isYearComplete || isArchived;
 
   return (
-    <div className={cx('card flex flex-col gap-3', isTermine && 'opacity-70')}>
+    <div className={cx('card flex flex-col gap-3', isTermine && 'opacity-90')}>
       <div className="flex items-start justify-between gap-2">
-        <Badge color={isTermine ? 'neutral' : 'success'}>
-          {isYearComplete ? 'Carte terminée' : cardStatusLabel(card.status)}
+        <Badge color={isTermine ? 'success' : 'success'}>
+          {isArchived || card.status === 'termine' ? 'Carte terminée' : (isYearComplete ? 'Carte terminée' : cardStatusLabel(card.status))}
         </Badge>
         <span className="text-[10px] text-muted font-mono">
           {finalCount}/{days.length}
@@ -510,7 +620,7 @@ function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, on
         days={days}
         readOnly={blocked || isTermine || isMonthComplete || !isCurrentMonth}
         compact
-        pendingDays={isCurrentMonth ? pending : null}
+        pendingDays={isCurrentMonth && !isArchived ? pending : null}
         onToggle={blocked || isTermine || isMonthComplete || !isCurrentMonth ? null : onToggle}
       />
 
@@ -531,7 +641,7 @@ function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, on
         </div>
       )}
 
-      {pendingCount > 0 && (
+      {pendingCount > 0 && !isArchived && (
         <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1 font-medium">
           <AlertCircle size={12} /> {pendingCount} jour(s) en attente de validation
         </p>
@@ -540,7 +650,11 @@ function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, on
       <ProgressBar value={percent} />
 
       {/* Boutons d'action */}
-      {isCurrentMonth ? (
+      {isArchived ? (
+        <div className="text-xs text-center text-secondary-light dark:text-secondary-dark font-semibold py-2 bg-secondary-light/10 dark:bg-secondary-dark/10 rounded-lg flex items-center justify-center gap-1.5">
+          <CheckCircle2 size={14} /> Carte terminée et archivée
+        </div>
+      ) : isCurrentMonth ? (
         isMonthComplete ? (
           <Button
             className="w-full text-sm bg-secondary-light dark:bg-secondary-dark hover:bg-secondary-light/90"

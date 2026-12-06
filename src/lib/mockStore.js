@@ -7,7 +7,7 @@ export { useData as useMockStore } from '../context/DataContext';
 
 export {
   // Cartes
-  addCard, activateCard, fillCardDays, deleteCard, closeCardMonth,
+  addCard, activateCard, fillCardDays, deleteCard, closeCardMonth, markDeliveryPaid,
   // Notifications
   addNotification, markNotificationRead, markAllRead,
   // Secrétaire

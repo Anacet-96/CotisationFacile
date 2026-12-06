@@ -132,11 +132,11 @@ export async function activateCard(cardId, activatedBy) {
     status: 'actif',
     activated_at: new Date().toISOString(),
     activated_by: activatedBy,
-    card_fee_paid: true,
+    card_fee_paid: true, // 200 FCFA
   }).eq('id', cardId);
 
   if (error) { console.error('activateCard:', error); return; }
-  // Enregistrer la frais de carte
+  
   await supabase.from('card_fees').insert({
     card_id: cardId, type: 'carte', amount: 200, collected_by: activatedBy,
   });
@@ -201,27 +201,42 @@ export async function markAllRead(userId) {
 // SECRÉTAIRE
 // ============================================================
 export async function validateDay(collectorId, dateStr, validatedBy, totalAmount) {
-  const { error } = await supabase.from('daily_validations').insert({
+  // 1. Insérer la validation
+  const { error: insertError } = await supabase.from('daily_validations').insert({
     collector_id: collectorId, date: dateStr,
     validated_by: validatedBy, total_amount: totalAmount, locked: true,
   });
-  if (error) { console.error('validateDay:', error); return; }
+  
+  if (insertError) { 
+    console.error('validateDay insert:', insertError); 
+    return; 
+  }
 
+  // 2. Récupérer les cartes du collecteur
   const { data: cards } = await supabase.from('cards').select('id').eq('collector_id', collectorId);
   const cardIds = (cards || []).map(c => c.id);
+  
   if (cardIds.length) {
     const start = `${dateStr}T00:00:00.000Z`;
     const end = `${dateStr}T23:59:59.999Z`;
 
-    await supabase.from('card_days')
+    // 3. Verrouiller les jours
+    const { data: updated, error: updateError } = await supabase.from('card_days')
       .update({ is_locked: true })
       .in('card_id', cardIds)
       .eq('filled', true)
       .gte('filled_at', start)
-      .lte('filled_at', end);
+      .lte('filled_at', end)
+      .select(); // <-- Ajouté pour vérifier que ça a bien modifié des lignes
+
+    if (updateError) {
+      console.error('validateDay updateError:', updateError);
+    } else {
+      console.log('✅ Jours verrouillés (violet) :', updated?.length || 0, 'lignes');
+    }
   }
 
-  // Notifier le collecteur
+  // 4. Notifier le collecteur
   const dateLabel = new Date(dateStr).toLocaleDateString('fr-FR', {
     day: '2-digit', month: 'long', year: 'numeric',
   });
@@ -478,4 +493,51 @@ export async function closeCardMonth(cardId, completedMonth, nextMonth) {
   }
   emitChange();
   return { success: true };
+}
+
+
+// ============================================================
+// CARDS — PAYER LA LIVRAISON (Produits 1 mois / Kit)
+// ============================================================
+export async function markDeliveryPaid(cardId, collectedBy) {
+  try {
+    const { data: updated, error: updateError } = await supabase
+      .from('cards')
+      .update({
+        status: 'actif',
+        activated_at: new Date().toISOString(),
+        activated_by: collectedBy,
+        delivery_fee_paid: true,
+      })
+      .eq('id', cardId)
+      .select();
+
+    if (updateError) {
+      console.error('[markDeliveryPaid] UPDATE error:', updateError);
+      return { error: `Update échoué : ${updateError.message}` };
+    }
+
+    if (!updated || updated.length === 0) {
+      return { error: 'Carte non trouvée ou accès refusé (RLS)' };
+    }
+
+    const { error: insertError } = await supabase
+      .from('card_fees')
+      .insert({
+        card_id: cardId,
+        type: 'livraison',
+        amount: 1000,
+        collected_by: collectedBy,
+      });
+
+    if (insertError) {
+      console.error('[markDeliveryPaid] INSERT error:', insertError);
+    }
+
+    emitChange();
+    return { success: true };
+  } catch (err) {
+    console.error('[markDeliveryPaid] Exception:', err);
+    return { error: err.message || 'Erreur inconnue' };
+  }
 }

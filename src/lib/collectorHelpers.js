@@ -81,13 +81,28 @@ export function getCollectorDayStats(collectorId, cards, cardDays, products, use
   const today = new Date();
   const todayStr = today.toISOString().slice(0, 10);
 
-  const cardsToday = cards.filter(c =>
+  // On filtre les cartes activées aujourd'hui
+  const activatedToday = cards.filter(c =>
     c.collector_id === collectorId &&
     c.activated_at &&
     c.activated_at.slice(0, 10) === todayStr
   );
-  const cardsAmount = cardsToday.length * 200;
 
+  // 1. Cartes vendues (Activation 200F - Uniquement 1 an)
+  const cards1An = activatedToday.filter(c => {
+    const p = products.find(prod => prod.id === c.product_id);
+    return p && p.product_type === '1_an' && c.card_fee_paid;
+  });
+  const cardsAmount = cards1An.length * 200;
+
+  // 2. Livraisons (1000F - Uniquement 1 mois / Kit)
+  const livraisons = activatedToday.filter(c => {
+    const p = products.find(prod => prod.id === c.product_id);
+    return p && (p.product_type === '1_mois' || p.product_type === 'kit') && c.delivery_fee_paid;
+  });
+  const livraisonsAmount = livraisons.length * 1000;
+
+  // 3. Mises
   const myCardIds = cards.filter(c => c.collector_id === collectorId).map(c => c.id);
   const misesToday = cardDays.filter(d =>
     myCardIds.includes(d.card_id) &&
@@ -97,18 +112,12 @@ export function getCollectorDayStats(collectorId, cards, cardDays, products, use
   );
   const misesAmount = misesToday.reduce((sum, d) => sum + (d.amount || 0), 0);
 
-  const livraisonsToday = cardsToday.filter(c => {
-    const p = products.find(pp => pp.id === c.product_id);
-    return p && (p.product_type === '1_mois' || p.product_type === 'kit') && c.delivery_fee_paid;
-  });
-  const livraisonsAmount = livraisonsToday.length * 1000;
-
   return {
-    cardsCount: cardsToday.length,
+    cardsCount: cards1An.length,
     cardsAmount,
     misesCount: misesToday.length,
     misesAmount,
-    livraisonsCount: livraisonsToday.length,
+    livraisonsCount: livraisons.length,
     livraisonsAmount,
     total: cardsAmount + misesAmount + livraisonsAmount,
   };

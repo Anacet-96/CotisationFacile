@@ -16,18 +16,21 @@ export default function CommentCaMarche() {
       </header>
 
       <div className="max-w-lg mx-auto p-4 space-y-4">
-        {/* Produits 1 mois */}
+        
+        {/* Produits 1 mois & Kit */}
         <div className="card">
           <div className="flex items-center gap-3 mb-2">
             <div className="w-10 h-10 rounded-full bg-primary-light/10 dark:bg-primary-dark/20 flex items-center justify-center">
               <ShoppingBag size={20} className="text-primary-light dark:text-primary-dark" />
             </div>
-            <h2 className="font-heading font-bold">Produits 1 mois</h2>
+            <h2 className="font-heading font-bold">Produits 1 mois & Kit</h2>
           </div>
-          <p className="text-sm text-muted">
-            Vous recevez le produit <b>immédiatement</b> et vous payez progressivement sur 31 jours.
-            Le collecteur passe chaque jour encaisser votre mise.
+          <p className="text-sm text-muted mb-3">
+            Vous recevez le produit <b>immédiatement</b> et vous payez votre cotisation sur 31 jours.
           </p>
+          <div className="bg-amber-500/10 p-3 rounded-lg text-xs text-amber-800 dark:text-amber-300">
+            ⚠️ Le collecteur doit d'abord encaisser <b>1 000 FCFA de frais de livraison</b>. Une fois payés, votre carte est activée et vous pouvez commencer à cotiser.
+          </div>
         </div>
 
         {/* Produits 1 an */}
@@ -38,25 +41,12 @@ export default function CommentCaMarche() {
             </div>
             <h2 className="font-heading font-bold">Produits 1 an</h2>
           </div>
-          <p className="text-sm text-muted">
+          <p className="text-sm text-muted mb-3">
             Vous payez toute la cotisation sur <b>12 mois</b> avant de recevoir votre produit.
-            Chaque mois complète une carte de 31 jours, puis bascule automatiquement sur le mois suivant.
           </p>
-        </div>
-
-        {/* Kit ravitaillement */}
-        <div className="card">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 rounded-full bg-primary-light/10 dark:bg-primary-dark/20 flex items-center justify-center">
-              <Truck size={20} className="text-primary-light dark:text-primary-dark" />
-            </div>
-            <h2 className="font-heading font-bold">Kit de ravitaillement</h2>
+          <div className="bg-primary-light/10 dark:bg-primary-dark/10 p-3 rounded-lg text-xs">
+            ℹ️ Avant de commencer, vous devez régler <b>200 FCFA de frais de dossier</b> au collecteur pour activer la carte.
           </div>
-          <p className="text-sm text-muted">
-            Vous composez votre kit à la carte (riz, huile, sucre…). Vous payez <b>tout avant</b>
-            de recevoir votre ravitaillement. Votre mise journalière est calculée automatiquement
-            (Total ÷ 31).
-          </p>
         </div>
 
         {/* Frais */}
@@ -65,23 +55,24 @@ export default function CommentCaMarche() {
             <div className="w-10 h-10 rounded-full bg-primary-light/10 dark:bg-primary-dark/20 flex items-center justify-center">
               <CreditCard size={20} className="text-primary-light dark:text-primary-dark" />
             </div>
-            <h2 className="font-heading font-bold">Frais à prévoir</h2>
+            <h2 className="font-heading font-bold">Récapitulatif des frais</h2>
           </div>
-          <ul className="text-sm space-y-2">
-            <li className="flex justify-between">
-              <span className="text-muted">Frais de carte (tous les produits)</span>
-              <span className="font-mono font-semibold">200 FCFA</span>
+          <ul className="text-sm space-y-3">
+            <li className="flex flex-col gap-1 border-b border-outline/30 pb-2">
+              <div className="flex justify-between font-semibold">
+                <span>Produit 1 an</span>
+                <span className="font-mono text-primary-light dark:text-primary-dark">200 FCFA</span>
+              </div>
+              <span className="text-xs text-muted">Frais d'activation (payés une fois avant le début).</span>
             </li>
-            <li className="flex justify-between">
-              <span className="text-muted">Frais de livraison (1 mois / Kit)</span>
-              <span className="font-mono font-semibold">1 000 FCFA</span>
+            <li className="flex flex-col gap-1">
+              <div className="flex justify-between font-semibold">
+                <span>Produit 1 mois / Kit</span>
+                <span className="font-mono text-primary-light dark:text-primary-dark">1 000 FCFA</span>
+              </div>
+              <span className="text-xs text-muted">Frais de livraison (payés une fois avant le début).</span>
             </li>
           </ul>
-          <p className="text-xs text-muted mt-3 flex items-start gap-2">
-            <Info size={14} className="shrink-0 mt-0.5" />
-            Les frais de carte sont payés au collecteur avant le début de la cotisation.
-            Les frais de livraison de 1 000 FCFA ne s'appliquent pas aux produits de 1 an.
-          </p>
         </div>
       </div>
     </div>
