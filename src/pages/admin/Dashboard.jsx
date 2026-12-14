@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import {
   Users, Package, TrendingUp, UserCheck, ArrowRight,
-  Clock, Sparkles, AlertCircle,
+  Clock, Sparkles, AlertCircle, Trash2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useMockStore } from '../../lib/mockStore';
@@ -14,6 +14,8 @@ export default function Dashboard() {
   const { user } = useAuth();
   const store = useMockStore();
   const firstname = (user?.name || '').split(' ')[0];
+
+  const pendingCardDeletions = store.cards.filter(c => c.deletion_requested);
 
   const stats = getGlobalAdminStats(store.users, store.cards, store.cardDays, store.products);
   const pendingRequests = store.profileChangeRequests.filter(r => r.status === 'en_attente');
@@ -83,6 +85,16 @@ export default function Dashboard() {
             color="success"
             title={`${pendingOrders.length} commande(s) personnalisée(s)`}
             subtitle="Demandes clients à traiter"
+          />
+        )}
+
+        {pendingCardDeletions.length > 0 && (
+          <AlertCard
+            to="/admin/demandes"
+            icon={Trash2}
+            color="danger"
+            title={`${pendingCardDeletions.length} demande(s) de suppression`}
+            subtitle="Cartes à supprimer en attente d'approbation"
           />
         )}
 
@@ -180,11 +192,13 @@ function AlertCard({ to, icon: Icon, color, title, subtitle }) {
     warning: 'border-amber-500/40 bg-amber-500/5',
     primary: 'border-primary-light/40 dark:border-primary-dark/40 bg-primary-light/5 dark:bg-primary-dark/10',
     success: 'border-secondary-light/40 dark:border-secondary-dark/40 bg-secondary-light/5 dark:bg-secondary-dark/10',
+    danger: 'border-red-500/40 bg-red-500/5',
   };
   const iconColors = {
     warning: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
     primary: 'bg-primary-light/15 dark:bg-primary-dark/20 text-primary-light dark:text-primary-dark',
     success: 'bg-secondary-light/15 dark:bg-secondary-dark/20 text-secondary-light dark:text-secondary-dark',
+    danger: 'bg-red-500/15 text-red-600 dark:text-red-400',
   };
   return (
     <Link

@@ -1,16 +1,16 @@
 import { useState, useMemo } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { ArrowLeft, ShoppingCart, CreditCard, CheckCircle2, AlertTriangle } from 'lucide-react';
+import {
+  ArrowLeft, ShoppingCart, CreditCard, CheckCircle2, AlertTriangle,
+  Minus, Plus, Search, Loader2,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useMockStore, addCard, addNotification } from '../../lib/mockStore';
-import { formatFCFA, productTypeLabel } from '../../lib/helpers';
+import { formatFCFA, productTypeLabel, cx } from '../../lib/helpers';
 import Header from '../../components/layout/Header';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import ProductImage from '../../components/ui/ProductImage';
-import { Minus, Plus } from 'lucide-react';
-import { Search } from 'lucide-react'; // Ajoute Search aux imports lucide-react existants
-import { cx } from '../../lib/helpers'; // Ajoute cx s'il n'y est pas
 
 export default function NouvelleCarte() {
   const { clientId } = useParams();
@@ -21,13 +21,9 @@ export default function NouvelleCarte() {
   const [picked, setPicked] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [success, setSuccess] = useState(null);
-
   const [loading, setLoading] = useState(false);
-
   const [query, setQuery] = useState('');
   const [filtre, setFiltre] = useState('tous');
-
-
 
   const client = useMemo(() => {
     if (!user || !clientId) return null;
@@ -94,13 +90,12 @@ export default function NouvelleCarte() {
             Produit : <b className="text-content-light dark:text-content-dark">{success.productName}</b>
           </p>
           <p className="text-muted mb-8 text-sm">
-            Statut : <b className="text-amber-600 dark:text-amber-400">En attente de {picked?.product_type === '1_an' ? "d'activation (200 FCFA)" : "livraison (1 000 FCFA)"}</b>.
+            Statut : <b className="text-amber-600 dark:text-amber-400">
+              En attente de {success.productType === '1_an' ? "l'activation (200 FCFA)" : 'la livraison (1 000 FCFA)'}
+            </b>.
           </p>
           <div className="space-y-2">
-            <Button
-              className="w-full"
-              onClick={() => nav(`/collecteur/client/${client.id}`)}
-            >
+            <Button className="w-full" onClick={() => nav(`/collecteur/client/${client.id}`)}>
               Retour au client
             </Button>
           </div>
@@ -112,10 +107,23 @@ export default function NouvelleCarte() {
   // ---- Action ----
   function handlePick(produit) {
     if (!produit) return;
+
+    // Vérifier si le client a déjà une carte active/en_attente pour ce produit
+    const existing = store.cards.find(
+      c => c.client_id === client.id
+        && c.product_id === produit.id
+        && ['en_attente', 'actif'].includes(c.status)
+    );
+
+    if (existing) {
+      alert(`${client.name} a déjà une carte en cours pour "${produit.name}". Terminez-la avant d'en créer une nouvelle.`);
+      return;
+    }
+
     setPicked(produit);
     setQuantity(1);
   }
-
+  // ⚠️ UNE SEULE fonction confirm() — supprime tout doublon dans le fichier
   async function confirm() {
     if (!picked || loading) return;
     setLoading(true);
@@ -124,36 +132,34 @@ export default function NouvelleCarte() {
       clientId: client.id,
       product: picked,
       collectorId: user.id,
-      quantity: quantity,
+      quantity: quantity, // <-- bien transmis
       lockedPricePerDay: picked.price_per_day,
     });
 
-  }
+    if (!newCard) {
+      setLoading(false);
+      alert("Erreur lors de la création de la carte. Regarde la console.");
+      return;
+    }
 
-  function confirm() {
-    if (!picked) return;
+    const qtyLabel = quantity > 1 ? `${quantity}x ` : '';
+    const isYear = picked.product_type === '1_an';
 
-    // TODO Supabase : INSERT INTO cards + trigger create_card_days()
-    const newCard = addCard({
-      clientId: client.id,
-      product: picked,
-      collectorId: user.id,
-      lockedPricePerDay: picked.price_per_day,
-    });
-
-    // Notification au client
-    addNotification({
+    await addNotification({
       userId: client.id,
       type: 'carte_creee',
-      message: `Votre collecteur ${user.name} a ouvert une carte ${picked.name}. En attente d'activation (frais de carte 200 FCFA).`,
+      message: `Votre collecteur ${user.name} a ouvert une carte ${qtyLabel}${picked.name}. En attente de ${isYear ? "l'activation (200 FCFA)" : 'la livraison (1 000 FCFA)'}.`,
       link: `/client/carte/${newCard.id}`,
     });
 
+    setLoading(false);
     setPicked(null);
-    setSuccess({ productName: picked.name, cardId: newCard.id });
+    setSuccess({
+      productName: `${qtyLabel}${picked.name}`,
+      cardId: newCard.id,
+      productType: picked.product_type,
+    });
   }
-
-
 
   // ---- Rendu principal ----
   return (
@@ -161,17 +167,12 @@ export default function NouvelleCarte() {
       <Header title="Ouvrir une carte" />
       <div className="p-4 max-w-lg mx-auto lg:max-w-6xl space-y-4">
 
-        <Link
-          to={`/collecteur/client/${client.id}`}
-          className="flex items-center gap-2 text-sm text-muted"
-        >
+        <Link to={`/collecteur/client/${client.id}`} className="flex items-center gap-2 text-sm text-muted">
           <ArrowLeft size={16} /> Retour
         </Link>
 
         <div className="card">
-          <p className="text-xs text-muted uppercase tracking-wide mb-1">
-            Ouvrir une carte pour
-          </p>
+          <p className="text-xs text-muted uppercase tracking-wide mb-1">Ouvrir une carte pour</p>
           <p className="font-heading font-bold text-lg">{client.name}</p>
           <p className="text-xs text-muted font-mono">{client.client_number}</p>
         </div>
@@ -216,13 +217,12 @@ export default function NouvelleCarte() {
           </div>
         )}
 
-        {/* Grille produits — 3 colonnes sur lg+ */}
+        {/* Grille produits */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {produits.map(p => {
             const isKit = p.product_type === 'kit';
             return (
-              <div key={p.id} className="card flex flex-col gap-3">
-                {/* Image produit */}
+              <div key={p.id} className="card max-sm:w-11/12 flex flex-col gap-3">
                 <ProductImage product={p} />
 
                 <div>
@@ -230,7 +230,7 @@ export default function NouvelleCarte() {
                 </div>
 
                 <div>
-                  <h3 className="font-heading font-bold truncate">{p.name}</h3>
+                  <h3 className="font-heading font-bold truncate min-w-0">{p.name}</h3>
                   <p className="text-xs text-muted line-clamp-2 mt-1">{p.description}</p>
                 </div>
 
@@ -242,10 +242,12 @@ export default function NouvelleCarte() {
                 )}
 
                 <div className="text-xs space-y-1 pt-2 border-t border-outline/30">
+                  {(p.product_type === '1_an') && (
                   <div className="flex justify-between">
                     <span className="text-muted">Frais de carte</span>
                     <span className="font-mono font-semibold">200 FCFA</span>
                   </div>
+                  )}
                   {(p.product_type === '1_mois' || isKit) && (
                     <div className="flex justify-between">
                       <span className="text-muted">Frais de livraison</span>
@@ -283,28 +285,46 @@ export default function NouvelleCarte() {
               <div className="flex justify-between items-center mb-2">
                 <span className="text-muted">Quantité</span>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setQuantity(q => Math.max(1, q - 1))} className="p-1 rounded bg-white/50 dark:bg-black/20"><Minus size={14} /></button>
-                  <span className="font-mono font-bold">{quantity}</span>
-                  <button type="button" onClick={() => setQuantity(q => q + 1)} className="p-1 rounded bg-white/50 dark:bg-black/20"><Plus size={14} /></button>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity(q => Math.max(1, q - 1))}
+                    className="p-1 rounded bg-white/50 dark:bg-black/20"
+                    disabled={loading}
+                  >
+                    <Minus size={14} />
+                  </button>
+                  <span className="font-mono font-bold w-6 text-center">{quantity}</span>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity(q => q + 1)}
+                    className="p-1 rounded bg-white/50 dark:bg-black/20"
+                    disabled={loading}
+                  >
+                    <Plus size={14} />
+                  </button>
                 </div>
               </div>
               <div className="flex justify-between pt-2 border-t border-primary-light/20 dark:border-primary-dark/20">
                 <span className="font-semibold">Nouveau prix/jour</span>
-                <span className="font-mono font-bold">{formatFCFA(picked.price_per_day * quantity)}</span>
+                <span className="font-mono font-bold text-primary-light dark:text-primary-dark">
+                  {formatFCFA(picked.price_per_day * quantity)}
+                </span>
               </div>
             </div>
 
             <p className="text-xs text-muted mb-5">
-              {picked?.product_type === '1_an'
+              {picked.product_type === '1_an'
                 ? "La carte sera créée en attente d'activation. Vous devrez confirmer l'encaissement des frais de carte (200 FCFA)."
                 : "La carte sera créée en attente de livraison. Vous devrez confirmer l'encaissement des frais de livraison (1 000 FCFA)."}
             </p>
 
             <div className="flex gap-3">
-              <Button variant="ghost" className="flex-1" onClick={() => setPicked(null)}>
+              <Button variant="ghost" className="flex-1" onClick={() => setPicked(null)} disabled={loading}>
                 Annuler
               </Button>
-              <Button className="flex-1" onClick={confirm}>Confirmer</Button>
+              <Button className="flex-1" onClick={confirm} disabled={loading}>
+                {loading ? <Loader2 size={16} className="animate-spin" /> : 'Confirmer'}
+              </Button>
             </div>
           </div>
         </div>

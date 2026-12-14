@@ -24,7 +24,8 @@ export default function Produits() {
   const [query, setQuery] = useState('');
   const [success, setSuccess] = useState(null);
   const [loading, setLoading] = useState(false);
-  
+  const [dupError, setDupError] = useState('');
+
   // État pour la modale de sélection
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [quantity, setQuantity] = useState(1);
@@ -42,6 +43,16 @@ export default function Produits() {
   }, [store.products, filtre, query]);
 
   function openModal(product) {
+    setDupError('');
+    const existing = store.cards.find(
+      c => c.client_id === user.id
+        && c.product_id === product.id
+        && ['en_attente', 'actif'].includes(c.status)
+    );
+    if (existing) {
+      setDupError(`Vous avez déjà une carte en cours pour "${product.name}". Terminez-la avant d'en créer une nouvelle.`);
+      return;
+    }
     setSelectedProduct(product);
     setQuantity(1);
   }
@@ -184,11 +195,11 @@ export default function Produits() {
             const isKit = p.product_type === 'kit';
             const needsDelivery = p.product_type === '1_mois' || p.product_type === 'kit';
             return (
-              <div key={p.id} className="card flex flex-col">
+              <div key={p.id} className="max-sm:w-10/12 card flex flex-col">
                 <ProductImage product={p} className="mb-3" />
 
                 <div className="flex items-start justify-between mb-2 gap-2">
-                  <h3 className="font-heading font-bold truncate">{p.name}</h3>
+                  <h3 className="font-heading font-bold truncate min-w-0">{p.name}</h3>
                   <Badge color="primary">{productTypeLabel(p.product_type)}</Badge>
                 </div>
 
@@ -208,7 +219,7 @@ export default function Produits() {
                 </p>
 
                 <div className="text-xs space-y-1 mb-3 border-t border-outline/30 pt-2">
-                  
+
                   {needsDelivery && (
                     <div className="flex justify-between">
                       <span className="text-muted">Frais de livraison</span>
@@ -222,9 +233,14 @@ export default function Produits() {
                     <ShoppingCart size={18} /> Composer mon kit
                   </Link>
                 ) : (
+
                   <Button className="w-full mt-auto" onClick={() => openModal(p)}>
+                    {dupError && dupError.includes(p.name) && (
+                      <p className="text-xs text-red-500 bg-red-500/10 p-2 rounded-lg mb-2">{dupError}</p>
+                    )}
                     Demander ce produit
                   </Button>
+
                 )}
               </div>
             );

@@ -541,3 +541,125 @@ export async function markDeliveryPaid(cardId, collectedBy) {
     return { error: err.message || 'Erreur inconnue' };
   }
 }
+
+// ============================================================
+// CARDS — DEMANDES DE SUPPRESSION
+// ============================================================
+
+export async function requestCardDeletion(cardId, reason = null) {
+  const { error } = await supabase
+    .from('cards')
+    .update({
+      deletion_requested: true,
+      deletion_reason: reason,
+    })
+    .eq('id', cardId);
+
+  if (error) {
+    console.error('requestCardDeletion:', error);
+    return { error: error.message };
+  }
+  emitChange();
+  return { success: true };
+}
+
+export async function cancelCardDeletion(cardId) {
+  const { error } = await supabase
+    .from('cards')
+    .update({
+      deletion_requested: false,
+      deletion_reason: null,
+    })
+    .eq('id', cardId);
+
+  if (error) {
+    console.error('cancelCardDeletion:', error);
+    return { error: error.message };
+  }
+  emitChange();
+  return { success: true };
+}
+
+export async function approveCardDeletion(cardId) {
+  const { error } = await supabase
+    .from('cards')
+    .delete()
+    .eq('id', cardId);
+
+  if (error) {
+    console.error('approveCardDeletion:', error);
+    return { error: error.message };
+  }
+  emitChange();
+  return { success: true };
+}
+
+export async function rejectCardDeletion(cardId, reason = null) {
+  const { error } = await supabase
+    .from('cards')
+    .update({
+      deletion_requested: false,
+      deletion_reason: null,
+    })
+    .eq('id', cardId);
+
+  if (error) {
+    console.error('rejectCardDeletion:', error);
+    return { error: error.message };
+  }
+  emitChange();
+  return { success: true };
+}
+// ============================================================
+// ADMIN — SUPPRESSION DE COMPTE (avec notification clients orphelins)
+// ============================================================
+export async function deleteUserAccount(userId) {
+  try {
+    // 1. Récupérer les infos AVANT suppression
+    const { data: account } = await supabase
+      .from('profiles')
+      .select('role, name')
+      .eq('id', userId)
+      .single();
+
+    const wasCollector = account?.role === 'collecteur';
+
+    // 2. Récupérer ses clients avant suppression
+    let clientsToNotify = [];
+    if (wasCollector) {
+      const { data: clients } = await supabase
+        .from('profiles')
+        .select('id, name')
+        .eq('collector_id', userId);
+      clientsToNotify = clients || [];
+    }
+
+    // 3. Supprimer le compte via la fonction SQL
+    const { error } = await supabase.rpc('delete_user_account', {
+      target_user_id: userId,
+    });
+
+    if (error) {
+      console.error('[deleteUserAccount]', error);
+      return { error: error.message };
+    }
+
+    // 4. Notifier chaque client qu'il faut contacter la secrétaire
+    if (wasCollector && clientsToNotify.length > 0) {
+      for (const c of clientsToNotify) {
+        await addNotification({
+          userId: c.id,
+          type: 'collector_removed',
+          message: `Votre collecteur ${account.name} a été retiré de la plateforme. Contactez la secrétaire pour être réassigné à un nouveau collecteur.`,
+          link: '/client/profil',
+        });
+      }
+    }
+
+    emitChange();
+    return { success: true, affectedClients: clientsToNotify.length };
+  } catch (err) {
+    console.error('[deleteUserAccount] Exception:', err);
+    return { error: err.message };
+  }
+}

@@ -229,7 +229,7 @@ function CarteItem({ card, store, onDelete }) {
   const durationLabel = isYear ? `1 an` : isKit ? 'Kit' : '1 mois';
 
   return (
-    <div className="card flex flex-col gap-3">
+    <div className="card max-sm:w-9/12 flex flex-col gap-3">
       <ProductImage product={product} />
 
       <div className="flex items-start justify-between gap-2">
@@ -253,7 +253,7 @@ function CarteItem({ card, store, onDelete }) {
 
       <div>
         <div className="flex items-center justify-between gap-2">
-          <h4 className="font-heading font-bold text-lg leading-tight truncate">
+          <h4 className="font-heading font-bold text-lg leading-tight truncate min-w-0">
             {card.quantity > 1 ? `${card.quantity}x ` : ''}{product?.name}
           </h4>
           {isYear && (
@@ -333,13 +333,13 @@ function FinishedCard({ card, store }) {
     .sort((a, b) => new Date(b.filled_at) - new Date(a.filled_at))[0];
 
   return (
-    <div className="card flex flex-col gap-3">
+    <div className="card  flex flex-col gap-3">
       <div className="flex items-center gap-3">
         <div className="w-12 h-12 rounded-xl bg-secondary-light/15 dark:bg-secondary-dark/20 flex items-center justify-center shrink-0">
           <CheckCircle2 size={24} className="text-secondary-light dark:text-secondary-dark" />
         </div>
         <div className="min-w-0 flex-1">
-          <h4 className="font-heading font-bold truncate">
+          <h4 className="font-heading font-bold truncate min-w-0">
             {card.quantity > 1 ? `${card.quantity}x ` : ''}{product?.name}
           </h4>
           <p className="text-xs text-secondary-light dark:text-secondary-dark font-semibold">

@@ -197,3 +197,13 @@ export function isCardFinished(card, allCardDays, products) {
   const requiredDays = product.product_type === '1_an' ? 372 : 31;
   return filledCount >= requiredDays;
 }
+
+// Vérifie si un client a déjà une carte en cours pour ce produit
+// Retourne la carte existante ou null
+export function findActiveCardForProduct(clientId, productId, cards) {
+  return cards.find(
+    c => c.client_id === clientId 
+      && c.product_id === productId 
+      && ['en_attente', 'actif'].includes(c.status)
+  ) || null;
+}

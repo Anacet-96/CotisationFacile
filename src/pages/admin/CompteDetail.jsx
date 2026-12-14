@@ -2,14 +2,18 @@ import { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft, User, Phone, MapPin, Briefcase, Shield, Check,
-  CreditCard, TrendingUp, Lock,
+  CreditCard, TrendingUp, Lock, Trash2, AlertTriangle, Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useMockStore, changeUserRole, assignCollectorToClient } from '../../lib/mockStore';
+import {
+  useMockStore, changeUserRole, assignCollectorToClient,
+  deleteUserAccount,
+} from '../../lib/mockStore';
 import { formatFCFA, cx } from '../../lib/helpers';
 import Header from '../../components/layout/Header';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
+import Modal from '../../components/ui/Modal';
 
 const ROLES = [
   { key: 'client', label: 'Client', color: 'primary' },
@@ -24,6 +28,8 @@ export default function CompteDetail() {
   const { user: me } = useAuth();
   const store = useMockStore();
   const [toast, setToast] = useState(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const account = store.users.find(u => u.id === id);
 
@@ -55,6 +61,10 @@ export default function CompteDetail() {
     .reduce((sum, d) => sum + (d.amount || 0), 0);
   const myCollector = store.users.find(u => u.id === account.collector_id);
 
+  // Dépendances pour le modal de suppression
+  const assignedClients = store.users.filter(u => u.collector_id === account.id);
+  const cardsAsCollector = store.cards.filter(c => c.collector_id === account.id);
+
   function showToast(msg) {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
@@ -65,9 +75,21 @@ export default function CompteDetail() {
       showToast("⚠️ Vous ne pouvez pas vous retirer vos propres droits admin.");
       return;
     }
-    // TODO Supabase : UPDATE profiles SET role=newRole WHERE id=account.id
     changeUserRole(account.id, newRole);
     showToast(`✅ Rôle changé : ${newRole}`);
+  }
+
+  async function handleDelete() {
+    if (deleting || isSelf) return;
+    setDeleting(true);
+    const res = await deleteUserAccount(account.id);
+    setDeleting(false);
+    if (res?.success) {
+      setDeleteOpen(false);
+      nav('/admin/comptes');
+    } else {
+      alert(`Erreur : ${res?.error || 'Suppression impossible.'}`);
+    }
   }
 
   return (
@@ -143,7 +165,6 @@ export default function CompteDetail() {
             <select
               value={account.collector_id || ''}
               onChange={e => {
-                // TODO Supabase : UPDATE profiles SET collector_id=...
                 assignCollectorToClient(account.id, e.target.value || null);
                 showToast('✅ Collecteur mis à jour.');
               }}
@@ -155,9 +176,7 @@ export default function CompteDetail() {
               ))}
             </select>
             {myCollector && (
-              <p className="text-xs text-muted mt-2 font-mono">
-                {myCollector.phone}
-              </p>
+              <p className="text-xs text-muted mt-2 font-mono">{myCollector.phone}</p>
             )}
           </div>
         )}
@@ -203,7 +222,102 @@ export default function CompteDetail() {
             ⚠️ Une fois promu, un utilisateur conserve son numéro client (s'il en a un) mais change d'espace.
           </p>
         </div>
+
+        {/* ZONE DANGEREUSE : Suppression */}
+        <div className="card border-2 border-red-500/30">
+          <h3 className="font-heading font-bold mb-2 text-red-500 flex items-center gap-2">
+            <AlertTriangle size={18} />
+            Zone dangereuse
+          </h3>
+          
+          {isSelf ? (
+            <p className="text-xs text-muted">
+              Vous ne pouvez pas supprimer votre propre compte.
+            </p>
+          ) : (
+            <>
+              <p className="text-xs text-muted mb-3">
+                La suppression est <b>irréversible</b>. L'utilisateur ne pourra plus se connecter. 
+                Les cartes de ses clients et l'historique comptable sont préservés.
+              </p>
+              <Button
+                variant="ghost"
+                className="w-full text-red-500 border-red-500/40 hover:bg-red-500/10"
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 size={16} /> Supprimer définitivement ce compte
+              </Button>
+            </>
+          )}
+        </div>
       </div>
+
+      {/* Modal de confirmation suppression */}
+      <Modal
+        open={deleteOpen}
+        onClose={() => !deleting && setDeleteOpen(false)}
+        title="Supprimer le compte"
+        footer={
+          <>
+            <Button variant="ghost" className="flex-1" onClick={() => setDeleteOpen(false)} disabled={deleting}>
+              Annuler
+            </Button>
+            <Button
+              className="flex-1 bg-red-500 hover:bg-red-600"
+              onClick={handleDelete}
+              disabled={deleting}
+            >
+              {deleting ? <Loader2 size={16} className="animate-spin" /> : <><Trash2 size={16} /> Supprimer</>}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex items-start gap-3 mb-4">
+          <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center shrink-0">
+            <AlertTriangle size={22} className="text-red-500" />
+          </div>
+          <div>
+            <p className="text-sm">
+              Vous êtes sur le point de supprimer le compte de{' '}
+              <b className="text-content-light dark:text-content-dark">{account.name}</b>{' '}
+              ({ROLES.find(r => r.key === account.role)?.label || account.role}).
+            </p>
+          </div>
+        </div>
+
+        {/* Dépendances */}
+        {account.role === 'client' && myCards.length > 0 && (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-700 dark:text-amber-400 mb-3">
+            ⚠️ <b>{myCards.length} carte{myCards.length > 1 ? 's' : ''}</b> seront supprimées définitivement avec leurs jours de cotisation.
+          </div>
+        )}
+
+        {account.role === 'collecteur' && (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-700 dark:text-amber-400 mb-3 space-y-1">
+            {assignedClients.length > 0 && (
+              <p>⚠️ <b>{assignedClients.length} client{assignedClients.length > 1 ? 's' : ''}</b> se retrouveront sans collecteur (à réassigner).</p>
+            )}
+            {cardsAsCollector.length > 0 && (
+              <p>ℹ️ {cardsAsCollector.length} carte{cardsAsCollector.length > 1 ? 's' : ''} seront désassignées (les clients gardent leurs cartes).</p>
+            )}
+            {assignedClients.length === 0 && cardsAsCollector.length === 0 && (
+              <p>✅ Aucune dépendance à nettoyer.</p>
+            )}
+          </div>
+        )}
+
+        {(account.role === 'secretaire' || account.role === 'admin') && (
+          <div className="rounded-xl bg-black/5 dark:bg-white/5 p-3 text-xs text-muted mb-3">
+            ✅ Aucune dépendance critique. L'historique des validations qu'il/elle a effectuées est conservé.
+          </div>
+        )}
+
+        <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3 text-xs text-red-700 dark:text-red-400">
+          <b>Attention :</b> cette action est <b>irréversible</b>. L'utilisateur ne pourra plus se connecter.
+          <br />
+          <span className="opacity-80">Note : son email reste enregistré dans le système d'authentification Supabase. Pour le libérer complètement, contactez le support Supabase.</span>
+        </div>
+      </Modal>
     </>
   );
 }

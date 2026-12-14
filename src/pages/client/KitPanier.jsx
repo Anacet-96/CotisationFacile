@@ -62,6 +62,17 @@ export default function KitPanier() {
       return;
     }
 
+    // NOUVEAU : Vérifier doublon
+    const existing = store.cards.find(
+      c => c.client_id === user.id
+        && c.product_id === product.id
+        && ['en_attente', 'actif'].includes(c.status)
+    );
+    if (existing) {
+      alert(`Vous avez déjà une carte "${product.name}" en cours. Terminez-la avant d'en créer une nouvelle.`);
+      return;
+    }
+
     setLoading(true);
 
     const composition = items

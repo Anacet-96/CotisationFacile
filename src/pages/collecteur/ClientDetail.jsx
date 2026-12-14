@@ -2,10 +2,11 @@ import { useState, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft, Pencil, Phone, MapPin, Briefcase,
-  Lock, Check, Plus, AlertCircle, Clock, Loader2, ArrowRight, Sparkles, Archive, CheckCircle2, Truck
+  Lock, Check, Plus, AlertCircle, Clock, Loader2, ArrowRight, Sparkles, Archive, CheckCircle2, Truck,
+  Trash2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useMockStore, fillCardDays, activateCard, markDeliveryPaid, addProfileChangeRequest, addNotification, closeCardMonth } from '../../lib/mockStore';
+import { useMockStore, fillCardDays, activateCard, markDeliveryPaid, addProfileChangeRequest, addNotification, closeCardMonth, requestCardDeletion, cancelCardDeletion } from '../../lib/mockStore';
 import { isCollectorBlocked } from '../../lib/collectorHelpers';
 import { formatFCFA, cx, cardStatusLabel, getCardDaysForMonth, isCardFinished } from '../../lib/helpers';
 import Header from '../../components/layout/Header';
@@ -41,6 +42,8 @@ export default function ClientDetail() {
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState('actives'); // Onglet actif par défaut
   const [livraisonModal, setLivraisonModal] = useState(null);
+  const [deleteModal, setDeleteModal] = useState(null); // { card }
+  const [deleteReason, setDeleteReason] = useState('');
 
   const clientCards = useMemo(
     () => (id ? store.cards.filter(c => c.client_id === id) : []),
@@ -129,7 +132,7 @@ export default function ClientDetail() {
       setLoading(false);
     }
   }
-  
+
   if (!client) {
     return (
       <>
@@ -233,6 +236,44 @@ export default function ClientDetail() {
       });
       showToast(`✅ Mois ${completed} terminé. Passage au mois ${next} !`);
       setCloseMonthModal(null);
+    }
+    setLoading(false);
+  }
+
+  async function confirmRequestDeletion() {
+    if (!deleteModal?.card || loading) return;
+    setLoading(true);
+    const card = deleteModal.card;
+    const product = store.products.find(p => p.id === card.product_id);
+
+    const res = await requestCardDeletion(card.id, deleteReason.trim() || null);
+
+    if (res?.success) {
+      // Notifier les admins
+      const admins = store.users.filter(u => u.role === 'admin');
+      for (const admin of admins) {
+        await addNotification({
+          userId: admin.id,
+          type: 'card_deletion_request',
+          message: `${user.name} demande la suppression de la carte "${product?.name}" de ${client.name}${deleteReason.trim() ? ` — Raison : ${deleteReason.trim()}` : ''}`,
+          link: '/admin/demandes',
+        });
+      }
+      showToast("📤 Demande de suppression envoyée à l'admin.");
+      setDeleteModal(null);
+      setDeleteReason('');
+    } else {
+      alert(`Erreur : ${res?.error || 'Impossible d\'envoyer la demande.'}`);
+    }
+    setLoading(false);
+  }
+
+  async function handleCancelDeletion(cardId) {
+    if (loading) return;
+    setLoading(true);
+    const res = await cancelCardDeletion(cardId);
+    if (res?.success) {
+      showToast('✅ Demande annulée. Vous pouvez à nouveau modifier la carte.');
     }
     setLoading(false);
   }
@@ -414,6 +455,8 @@ export default function ClientDetail() {
               onActiver={() => setActiverModal({ card })}
               onCloseMonth={() => setCloseMonthModal({ card })}
               onDeliver={() => setLivraisonModal({ card })}
+              onRequestDelete={() => setDeleteModal({ card })}   // <-- NOUVEAU
+              onCancelDelete={() => handleCancelDeletion(card.id)}  // <-- NOUVEAU
               isArchived={tab === 'terminees'}
             />
           ))}
@@ -507,6 +550,47 @@ export default function ClientDetail() {
           La carte sera immédiatement activée pour la collecte.
         </p>
       </Modal>
+
+      <Modal
+        open={!!deleteModal}
+        onClose={() => { if (!loading) { setDeleteModal(null); setDeleteReason(''); } }}
+        title="Demander la suppression"
+        footer={
+          <>
+            <Button variant="ghost" className="flex-1" onClick={() => { setDeleteModal(null); setDeleteReason(''); }} disabled={loading}>
+              Annuler
+            </Button>
+            <Button className="flex-1 bg-red-500 hover:bg-red-600" onClick={confirmRequestDeletion} disabled={loading}>
+              {loading ? <Loader2 size={16} className="animate-spin" /> : <><Trash2 size={16} /> Envoyer la demande</>}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex items-start gap-3 mb-4">
+          <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center shrink-0">
+            <Trash2 size={22} className="text-red-500" />
+          </div>
+          <div>
+            <p className="text-sm">
+              Vous demandez la suppression de la carte{' '}
+              <b>{deleteModal?.card?.quantity > 1 ? `${deleteModal.card.quantity}x ` : ''}{store.products.find(p => p.id === deleteModal?.card?.product_id)?.name}</b>
+              {' '}pour <b>{client.name}</b>.
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-700 dark:text-amber-400 mb-4">
+          ⚠️ Tant que l'admin n'aura pas approuvé, <b>aucune mise ne pourra être modifiée</b> sur cette carte. Vous pourrez annuler la demande à tout moment.
+        </div>
+
+        <label className="text-xs font-semibold text-muted">Raison (facultatif)</label>
+        <textarea
+          className="input mt-1 min-h-[80px] resize-none text-sm"
+          value={deleteReason}
+          onChange={e => setDeleteReason(e.target.value)}
+          placeholder="Ex : Doublon créé par erreur…"
+        />
+      </Modal>
     </>
   );
 }
@@ -523,10 +607,11 @@ function InfoRow({ icon: Icon, label, value }) {
   );
 }
 
-function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, onActiver, onCloseMonth, isArchived, onDeliver }) {
+function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, onActiver, onCloseMonth, onDeliver, onRequestDelete, onCancelDelete, isArchived }) {
   const store = useMockStore();
   const prod = store.products.find(p => p.id === card.product_id);
   const isYear = prod?.product_type === '1_an';
+  const deletionPending = !!card.deletion_requested;
   const currentMonth = card.current_month || 1;
   const totalMonths = card.total_months || 12;
   const isLastMonth = currentMonth === totalMonths;
@@ -549,30 +634,52 @@ function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, on
   if (card.status === 'en_attente') {
     return (
       <div className="card flex flex-col gap-3 border-2 border-amber-500/30">
-        <div>
+        <div className="flex items-start justify-between gap-2">
           <Badge color="warning">En attente {isYear ? "d'activation" : 'de livraison'}</Badge>
+          {deletionPending && <Badge color="danger">Suppression demandée</Badge>}
         </div>
         <div>
-          <h4 className="font-heading font-bold truncate">
+          <h4 className="font-heading font-bold truncate min-w-0">
             {card.quantity > 1 ? `${card.quantity}x ` : ''}{prod?.name}
           </h4>
           <p className="text-xs text-muted mt-0.5">
             Mise : <span className="font-mono">{formatFCFA(card.locked_price_per_day)}</span> / jour
           </p>
         </div>
-        <div className="rounded-xl bg-black/5 dark:bg-white/5 p-3 text-xs text-muted">
-          {isYear
-            ? "Le client n'a pas encore payé les frais de carte (200 FCFA)."
-            : "En attente des frais de livraison (1 000 FCFA) pour activer la collecte."}
-        </div>
-        {isYear ? (
-          <Button className="w-full" disabled={blocked || isArchived} onClick={onActiver}>
-            <Check size={16} /> Activer la carte (200F)
-          </Button>
+
+        {deletionPending ? (
+          <>
+            <div className="rounded-xl bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-400">
+              Demande de suppression en attente. Vous pouvez l'annuler si nécessaire.
+            </div>
+            <Button variant="ghost" className="w-full text-sm" onClick={onCancelDelete} disabled={blocked}>
+              Annuler la demande de suppression
+            </Button>
+          </>
         ) : (
-          <Button className="w-full" disabled={blocked || isArchived} onClick={onDeliver}>
-            <Truck size={16} /> Livraison réglée (1 000F)
-          </Button>
+          <>
+            <div className="rounded-xl bg-black/5 dark:bg-white/5 p-3 text-xs text-muted">
+              {isYear
+                ? "Le client n'a pas encore payé les frais de carte (200 FCFA)."
+                : "En attente des frais de livraison (1 000 FCFA) pour activer la collecte."}
+            </div>
+            {isYear ? (
+              <Button className="w-full" disabled={blocked || isArchived} onClick={onActiver}>
+                <Check size={16} /> Activer la carte (200F)
+              </Button>
+            ) : (
+              <Button className="w-full" disabled={blocked || isArchived} onClick={onDeliver}>
+                <Truck size={16} /> Livraison réglée (1 000F)
+              </Button>
+            )}
+            <button
+              onClick={onRequestDelete}
+              disabled={blocked || isArchived}
+              className="text-xs font-semibold text-red-500 text-center py-2 hover:bg-red-500/10 rounded-lg transition"
+            >
+              <Trash2 size={12} className="inline mr-1" /> Demander la suppression
+            </button>
+          </>
         )}
       </div>
     );
@@ -581,11 +688,14 @@ function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, on
   const isTermine = card.status === 'termine' || isYearComplete || isArchived;
 
   return (
-    <div className={cx('card flex flex-col gap-3', isTermine && 'opacity-90')}>
+    <div className={cx('card max-sm:w-4/5 flex flex-col gap-3', isTermine && 'opacity-90')}>
       <div className="flex items-start justify-between gap-2">
         <Badge color={isTermine ? 'success' : 'success'}>
           {isArchived || card.status === 'termine' ? 'Carte terminée' : (isYearComplete ? 'Carte terminée' : cardStatusLabel(card.status))}
         </Badge>
+        {deletionPending && !isArchived && (
+          <Badge color="danger">Suppression demandée</Badge>
+        )}
         <span className="text-[10px] text-muted font-mono">
           {finalCount}/{days.length}
         </span>
@@ -593,7 +703,7 @@ function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, on
 
       <div>
         <div className="flex items-center justify-between gap-2">
-          <h4 className="font-heading font-bold truncate">
+          <h4 className="font-heading font-bold truncate min-w-0">
             {card.quantity > 1 ? `${card.quantity}x ` : ''}{prod?.name}
           </h4>
           {isYear && (
@@ -618,10 +728,10 @@ function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, on
 
       <Card31
         days={days}
-        readOnly={blocked || isTermine || isMonthComplete || !isCurrentMonth}
+        readOnly={blocked || isTermine || isMonthComplete || !isCurrentMonth || deletionPending}
         compact
-        pendingDays={isCurrentMonth && !isArchived ? pending : null}
-        onToggle={blocked || isTermine || isMonthComplete || !isCurrentMonth ? null : onToggle}
+        pendingDays={isCurrentMonth && !isArchived && !deletionPending ? pending : null}
+        onToggle={blocked || isTermine || isMonthComplete || !isCurrentMonth || deletionPending ? null : onToggle}
       />
 
       {!blocked && !isTermine && !isMonthComplete && isCurrentMonth && (
@@ -650,29 +760,62 @@ function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, on
       <ProgressBar value={percent} />
 
       {/* Boutons d'action */}
+      {/* Boutons d'action */}
       {isArchived ? (
         <div className="text-xs text-center text-secondary-light dark:text-secondary-dark font-semibold py-2 bg-secondary-light/10 dark:bg-secondary-dark/10 rounded-lg flex items-center justify-center gap-1.5">
           <CheckCircle2 size={14} /> Carte terminée et archivée
         </div>
+      ) : deletionPending ? (
+        <div className="space-y-2">
+          <div className="text-xs text-center text-amber-600 dark:text-amber-400 font-medium py-2 bg-amber-500/10 rounded-lg">
+            ⏳ Suppression en attente de validation admin
+          </div>
+          <Button
+            variant="ghost"
+            className="w-full text-sm"
+            onClick={onCancelDelete}
+            disabled={blocked}
+          >
+            Annuler la demande
+          </Button>
+        </div>
       ) : isCurrentMonth ? (
         isMonthComplete ? (
-          <Button
-            className="w-full text-sm bg-secondary-light dark:bg-secondary-dark hover:bg-secondary-light/90"
-            onClick={onCloseMonth}
-            disabled={blocked || isYearComplete}
-          >
-            {isYearComplete ? 'Carte terminée' : (
-              <><ArrowRight size={16} /> Clôturer et passer au mois {currentMonth + 1}</>
-            )}
-          </Button>
+          <>
+            <Button
+              className="w-full text-sm bg-secondary-light dark:bg-secondary-dark hover:bg-secondary-light/90"
+              onClick={onCloseMonth}
+              disabled={blocked || isYearComplete}
+            >
+              {isYearComplete ? 'Carte terminée' : (
+                <><ArrowRight size={16} /> Clôturer et passer au mois {currentMonth + 1}</>
+              )}
+            </Button>
+            <button
+              onClick={onRequestDelete}
+              disabled={blocked}
+              className="w-full text-xs font-semibold text-red-500 py-2 hover:bg-red-500/10 rounded-lg transition"
+            >
+              <Trash2 size={12} className="inline mr-1" /> Demander la suppression
+            </button>
+          </>
         ) : (
-          <Button
-            className="w-full text-sm"
-            disabled={blocked || pendingCount === 0}
-            onClick={onValider}
-          >
-            <Check size={16} /> Valider les mises {pendingCount > 0 && `(${pendingCount})`}
-          </Button>
+          <>
+            <Button
+              className="w-full text-sm"
+              disabled={blocked || pendingCount === 0}
+              onClick={onValider}
+            >
+              <Check size={16} /> Valider les mises {pendingCount > 0 && `(${pendingCount})`}
+            </Button>
+            <button
+              onClick={onRequestDelete}
+              disabled={blocked}
+              className="w-full text-xs font-semibold text-red-500 py-2 hover:bg-red-500/10 rounded-lg transition"
+            >
+              <Trash2 size={12} className="inline mr-1" /> Demander la suppression
+            </button>
+          </>
         )
       ) : (
         <div className="text-xs text-center text-muted italic py-2 bg-black/5 dark:bg-white/5 rounded-lg">

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Search, Users, Shield, ArrowRight, Phone, MapPin,
   Check, X, Clock, Loader2, UserPlus, Copy, Eye, EyeOff, CheckCircle2,
+  AlertTriangle, UserX,
 } from 'lucide-react';
 import {
   useMockStore,
@@ -46,12 +47,17 @@ export default function Comptes() {
   const [rejecting, setRejecting] = useState(null);
   const [toast, setToast] = useState(null);
   
-  // États pour la création de compte
+  // États création de compte
   const [createOpen, setCreateOpen] = useState(false);
   const [createdUser, setCreatedUser] = useState(null);
 
   const clientsEnAttente = useMemo(
     () => store.users.filter(u => u.role === 'client' && u.status === 'en_attente'),
+    [store.users]
+  );
+
+  const clientsSansCollecteur = useMemo(
+    () => store.users.filter(u => u.role === 'client' && u.status === 'actif' && !u.collector_id),
     [store.users]
   );
 
@@ -63,6 +69,7 @@ export default function Comptes() {
   const FILTRES = [
     { key: 'tous', label: 'Tous', count: store.users.length },
     { key: 'en_attente', label: 'En attente', count: clientsEnAttente.length },
+    { key: 'sans_collecteur', label: 'Sans collecteur', count: clientsSansCollecteur.length },
     { key: 'client', label: 'Clients', count: store.users.filter(u => u.role === 'client').length },
     { key: 'collecteur', label: 'Collecteurs', count: store.users.filter(u => u.role === 'collecteur').length },
     { key: 'secretaire', label: 'Secrétaires', count: store.users.filter(u => u.role === 'secretaire').length },
@@ -72,6 +79,7 @@ export default function Comptes() {
   const filteredUsers = useMemo(() => {
     let list;
     if (filtre === 'en_attente') list = clientsEnAttente;
+    else if (filtre === 'sans_collecteur') list = clientsSansCollecteur;
     else if (filtre === 'tous') list = store.users;
     else list = store.users.filter(u => u.role === filtre);
 
@@ -86,7 +94,7 @@ export default function Comptes() {
       );
     }
     return list;
-  }, [store.users, clientsEnAttente, filtre, query]);
+  }, [store.users, clientsEnAttente, clientsSansCollecteur, filtre, query]);
 
   function showToast(msg) {
     setToast(msg);
@@ -135,6 +143,27 @@ export default function Comptes() {
           </Button>
         </div>
 
+        {/* Alerte : clients sans collecteur */}
+        {clientsSansCollecteur.length > 0 && filtre !== 'sans_collecteur' && (
+          <button
+            onClick={() => setFiltre('sans_collecteur')}
+            className="card border-2 border-amber-500/40 bg-amber-500/5 flex items-center gap-3 w-full text-left hover:shadow-md transition"
+          >
+            <div className="w-10 h-10 rounded-full bg-amber-500/15 flex items-center justify-center shrink-0">
+              <UserX size={20} className="text-amber-600 dark:text-amber-400" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-sm">
+                {clientsSansCollecteur.length} client{clientsSansCollecteur.length > 1 ? 's' : ''} sans collecteur
+              </p>
+              <p className="text-xs text-muted">
+                À réassigner pour qu'ils puissent continuer à cotiser
+              </p>
+            </div>
+            <ArrowRight size={18} className="text-muted shrink-0" />
+          </button>
+        )}
+
         {/* Recherche */}
         <div className="relative">
           <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
@@ -175,7 +204,11 @@ export default function Comptes() {
           <div className="card text-center py-10">
             <Users size={32} className="mx-auto mb-3 text-muted" />
             <p className="text-muted text-sm">
-              {filtre === 'en_attente' ? 'Aucune inscription en attente. 🎉' : 'Aucun utilisateur trouvé.'}
+              {filtre === 'en_attente'
+                ? 'Aucune inscription en attente. 🎉'
+                : filtre === 'sans_collecteur'
+                  ? 'Tous les clients ont un collecteur. ✅'
+                  : 'Aucun utilisateur trouvé.'}
             </p>
           </div>
         )}
@@ -183,8 +216,13 @@ export default function Comptes() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filteredUsers.map(u => {
             const isPending = u.role === 'client' && u.status === 'en_attente';
+            const isOrphan = u.role === 'client' && u.status === 'actif' && !u.collector_id;
+
             return (
-              <div key={u.id} className="card flex flex-col gap-3">
+              <div key={u.id} className={cx(
+                'card flex flex-col gap-3',
+                isOrphan && 'border-2 border-amber-500/40 bg-amber-500/5'
+              )}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-heading font-bold truncate">{u.name}</p>
@@ -193,6 +231,12 @@ export default function Comptes() {
                   <div className="flex flex-col items-end gap-1 shrink-0">
                     <Badge color={ROLE_COLORS[u.role] || 'neutral'}>{ROLE_LABELS[u.role] || u.role}</Badge>
                     {isPending && <Badge color="warning">En attente</Badge>}
+                    {isOrphan && (
+                      <Badge color="warning">
+                        <AlertTriangle size={10} className="inline mr-0.5" />
+                        Sans collecteur
+                      </Badge>
+                    )}
                   </div>
                 </div>
 
@@ -200,6 +244,13 @@ export default function Comptes() {
                   <p className="flex items-center gap-1.5 truncate"><Phone size={12} /> {u.phone}</p>
                   {u.city && <p className="flex items-center gap-1.5 truncate"><MapPin size={12} /> {u.district}, {u.city}</p>}
                 </div>
+
+                {isOrphan && (
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-2 text-[11px] text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
+                    <AlertTriangle size={12} className="shrink-0 mt-0.5" />
+                    <span>Collecteur supprimé. À réassigner pour débloquer les demandes.</span>
+                  </div>
+                )}
 
                 {isPending ? (
                   <PendingActions
@@ -213,7 +264,7 @@ export default function Comptes() {
                     to={`/admin/compte/${u.id}`}
                     className="flex items-center justify-end gap-1 pt-1 text-primary-light dark:text-primary-dark text-xs font-semibold"
                   >
-                    Gérer <ArrowRight size={14} />
+                    {isOrphan ? 'Réassigner' : 'Gérer'} <ArrowRight size={14} />
                   </Link>
                 )}
               </div>
@@ -273,8 +324,6 @@ export default function Comptes() {
 }
 
 // ============================================================
-// Sous-composant : actions en attente
-// ============================================================
 function PendingActions({ client, collectors, onApprove, onReject }) {
   const [collectorId, setCollectorId] = useState('');
   const [loading, setLoading] = useState(false);
@@ -301,8 +350,6 @@ function PendingActions({ client, collectors, onApprove, onReject }) {
 }
 
 // ============================================================
-// Sous-composant : Modal de création
-// ============================================================
 function CreateUserModal({ open, onClose, collectors, onCreated }) {
   const [form, setForm] = useState({
     firstname: '', lastname: '', phone: '', email: '',
@@ -324,7 +371,6 @@ function CreateUserModal({ open, onClose, collectors, onCreated }) {
     setLoading(true);
     const tempPassword = generateTempPassword();
 
-    // 1. Créer le compte dans auth.users via le client secondaire
     const { data, error } = await supabaseCreateUser.auth.signUp({
       email: form.email.trim(),
       password: tempPassword,
@@ -336,7 +382,7 @@ function CreateUserModal({ open, onClose, collectors, onCreated }) {
           district: form.district,
           profession: form.profession || null,
           role: form.role,
-          status: 'actif', // Créé par l'admin = validé direct
+          status: 'actif',
           collector_id: form.role === 'client' && form.collector_id ? form.collector_id : null,
         },
       },
@@ -360,7 +406,6 @@ function CreateUserModal({ open, onClose, collectors, onCreated }) {
       role: form.role,
     });
     
-    // Reset form
     setForm({ firstname: '', lastname: '', phone: '', email: '', city: 'Cotonou', district: '', profession: '', role: 'client', collector_id: '' });
   }
 
@@ -442,8 +487,6 @@ function CreateUserModal({ open, onClose, collectors, onCreated }) {
   );
 }
 
-// ============================================================
-// Sous-composant : Modal succès
 // ============================================================
 function SuccessCredentialsModal({ userData, onClose }) {
   const [showPwd, setShowPwd] = useState(false);
