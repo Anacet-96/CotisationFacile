@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Minus, Plus, Boxes, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useMockStore, addCard, addNotification } from '../../lib/mockStore';
-import { formatFCFA } from '../../lib/helpers';
+import { formatFCFA, isBlockingCard  } from '../../lib/helpers';
 import Header from '../../components/layout/Header';
 import Button from '../../components/ui/Button';
 
@@ -66,7 +66,7 @@ export default function KitPanier() {
     const existing = store.cards.find(
       c => c.client_id === user.id
         && c.product_id === product.id
-        && ['en_attente', 'actif'].includes(c.status)
+        && isBlockingCard(c, store.cardDays, store.products)
     );
     if (existing) {
       alert(`Vous avez déjà une carte "${product.name}" en cours. Terminez-la avant d'en créer une nouvelle.`);

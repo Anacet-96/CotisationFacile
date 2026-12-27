@@ -688,7 +688,7 @@ function EditableCard({ card, allDays, blocked, pending, onToggle, onValider, on
   const isTermine = card.status === 'termine' || isYearComplete || isArchived;
 
   return (
-    <div className={cx('card max-sm:w-4/5 flex flex-col gap-3', isTermine && 'opacity-90')}>
+    <div className={cx('card max-sm:w-[95vw] max-sm:justify-center flex flex-col gap-3', isTermine && 'opacity-90')}>
       <div className="flex items-start justify-between gap-2">
         <Badge color={isTermine ? 'success' : 'success'}>
           {isArchived || card.status === 'termine' ? 'Carte terminée' : (isYearComplete ? 'Carte terminée' : cardStatusLabel(card.status))}

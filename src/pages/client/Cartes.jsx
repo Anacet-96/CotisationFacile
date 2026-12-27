@@ -229,7 +229,7 @@ function CarteItem({ card, store, onDelete }) {
   const durationLabel = isYear ? `1 an` : isKit ? 'Kit' : '1 mois';
 
   return (
-    <div className="card max-sm:w-9/12 flex flex-col gap-3">
+    <div className="card max-sm:w-[95vw] max-sm:justify-center flex flex-col gap-3">
       <ProductImage product={product} />
 
       <div className="flex items-start justify-between gap-2">

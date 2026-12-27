@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useMockStore, addCard, addNotification } from '../../lib/mockStore';
-import { formatFCFA, productTypeLabel, cx } from '../../lib/helpers';
+import { formatFCFA, productTypeLabel, cx, isBlockingCard  } from '../../lib/helpers';
 import Header from '../../components/layout/Header';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -112,7 +112,7 @@ export default function NouvelleCarte() {
     const existing = store.cards.find(
       c => c.client_id === client.id
         && c.product_id === produit.id
-        && ['en_attente', 'actif'].includes(c.status)
+        && isBlockingCard(c, store.cardDays, store.products)
     );
 
     if (existing) {
@@ -222,7 +222,7 @@ export default function NouvelleCarte() {
           {produits.map(p => {
             const isKit = p.product_type === 'kit';
             return (
-              <div key={p.id} className="card max-sm:w-11/12 flex flex-col gap-3">
+              <div key={p.id} className="card max-sm:w-[95vw] max-sm:justify-center flex flex-col gap-3">
                 <ProductImage product={p} />
 
                 <div>

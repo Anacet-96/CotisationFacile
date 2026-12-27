@@ -198,6 +198,12 @@ export function isCardFinished(card, allCardDays, products) {
   return filledCount >= requiredDays;
 }
 
+// Une carte bloque la création d'un doublon seulement si elle est en cours
+export function isBlockingCard(card, allCardDays, products) {
+  return ['en_attente', 'actif'].includes(card.status)
+    && !isCardFinished(card, allCardDays, products);
+}
+
 // Vérifie si un client a déjà une carte en cours pour ce produit
 // Retourne la carte existante ou null
 export function findActiveCardForProduct(clientId, productId, cards) {

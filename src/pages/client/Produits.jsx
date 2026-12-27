@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Info, ShoppingCart, Sparkles, Search, CheckCircle2, Loader2, Minus, Plus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useMockStore, addCard, addNotification } from '../../lib/mockStore';
-import { formatFCFA, productTypeLabel, cx } from '../../lib/helpers';
+import { formatFCFA, productTypeLabel, cx, isBlockingCard } from '../../lib/helpers';
 import Header from '../../components/layout/Header';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -47,7 +47,7 @@ export default function Produits() {
     const existing = store.cards.find(
       c => c.client_id === user.id
         && c.product_id === product.id
-        && ['en_attente', 'actif'].includes(c.status)
+        && isBlockingCard(c, store.cardDays, store.products)
     );
     if (existing) {
       setDupError(`Vous avez déjà une carte en cours pour "${product.name}". Terminez-la avant d'en créer une nouvelle.`);
@@ -195,7 +195,7 @@ export default function Produits() {
             const isKit = p.product_type === 'kit';
             const needsDelivery = p.product_type === '1_mois' || p.product_type === 'kit';
             return (
-              <div key={p.id} className="max-sm:w-10/12 card flex flex-col">
+              <div key={p.id} className="max-sm:w-[95vw] max-sm:justify-center card flex flex-col">
                 <ProductImage product={p} className="mb-3" />
 
                 <div className="flex items-start justify-between mb-2 gap-2">
